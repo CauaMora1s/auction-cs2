@@ -1,0 +1,8 @@
+{
+  "name": "Leilão de Skins CS2",
+  "description": "Plataforma de leilão de skins do CS2 com conexão Steam, depósito seguro via bot (escrow), lances automáticos, histórico de preços e gráficos de valorização.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
