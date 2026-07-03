@@ -10,6 +10,7 @@ interface AuctionDetailsModalProps {
   userBalance: number;
   onPlaceBid: (auctionId: string, amount: number, isProxy: boolean, proxyMax?: number) => void;
   onInstantBuy: (auctionId: string) => void;
+  isSteamConnected: boolean;
 }
 
 export default function AuctionDetailsModal({
@@ -17,7 +18,8 @@ export default function AuctionDetailsModal({
   onClose,
   userBalance,
   onPlaceBid,
-  onInstantBuy
+  onInstantBuy,
+  isSteamConnected
 }: AuctionDetailsModalProps) {
   const { item, currentBid, buyNowPrice, bids, endTime, isFlash, seller, watchlistCount } = auction;
   const rarityStyles = getRarityStyles(item.rarity);
@@ -370,108 +372,120 @@ export default function AuctionDetailsModal({
               </div>
 
               {/* Interactive Bidding Form */}
-              {buyStatus === 'idle' && (
-                <form onSubmit={handlePlaceBidSubmit} className="bg-white/5 border border-white/10 p-4 rounded-xl space-y-4">
-                  <h4 className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <DollarSign className="w-4 h-4 text-cyan-400" />
-                    Adicionar Novo Lance
-                  </h4>
-
-                  {/* Suggestion Increment buttons */}
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => incrementBid(50)}
-                      className="flex-1 bg-white/5 hover:bg-white/10 text-slate-200 text-xs py-1.5 rounded-lg border border-white/10"
-                    >
-                      + R$ 50
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => incrementBid(200)}
-                      className="flex-1 bg-white/5 hover:bg-white/10 text-slate-200 text-xs py-1.5 rounded-lg border border-white/10"
-                    >
-                      + R$ 200
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => incrementBid(1000)}
-                      className="flex-1 bg-white/5 hover:bg-white/10 text-slate-200 text-xs py-1.5 rounded-lg border border-white/10"
-                    >
-                      + R$ 1.000
-                    </button>
+              {!isSteamConnected ? (
+                <div className="bg-yellow-500/5 border border-yellow-500/20 p-5 rounded-xl text-center space-y-3.5 my-2">
+                  <ShieldAlert className="w-8 h-8 text-yellow-400 mx-auto animate-pulse" />
+                  <div>
+                    <h4 className="text-xs font-bold text-yellow-400">Autenticação Necessária</h4>
+                    <p className="text-[10px] text-slate-400 leading-relaxed mt-1">
+                      Conecte sua conta Steam para poder enviar lances ou realizar compras imediatas de forma segura.
+                    </p>
                   </div>
+                </div>
+              ) : (
+                buyStatus === 'idle' && (
+                  <form onSubmit={handlePlaceBidSubmit} className="bg-white/5 border border-white/10 p-4 rounded-xl space-y-4">
+                    <h4 className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                      <DollarSign className="w-4 h-4 text-cyan-400" />
+                      Adicionar Novo Lance
+                    </h4>
 
-                  {/* Numeric Bid Input */}
-                  <div className="space-y-1">
-                    <div className="relative">
-                      <span className="absolute left-3.5 top-2.5 font-bold text-sm text-slate-400">R$</span>
-                      <input
-                        type="number"
-                        min={currentBid + 1}
-                        value={bidAmount}
-                        onChange={(e) => setBidAmount(parseInt(e.target.value) || 0)}
-                        className="w-full bg-[#0b0e14] border border-white/10 hover:border-white/20 focus:border-cyan-500 rounded-xl py-2 pl-9 pr-4 font-mono text-sm text-white font-bold outline-none"
-                      />
+                    {/* Suggestion Increment buttons */}
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => incrementBid(50)}
+                        className="flex-1 bg-white/5 hover:bg-white/10 text-slate-200 text-xs py-1.5 rounded-lg border border-white/10"
+                      >
+                        + R$ 50
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => incrementBid(200)}
+                        className="flex-1 bg-white/5 hover:bg-white/10 text-slate-200 text-xs py-1.5 rounded-lg border border-white/10"
+                      >
+                        + R$ 200
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => incrementBid(1000)}
+                        className="flex-1 bg-white/5 hover:bg-white/10 text-slate-200 text-xs py-1.5 rounded-lg border border-white/10"
+                      >
+                        + R$ 1.000
+                      </button>
                     </div>
-                    <div className="text-[10px] text-slate-500 flex justify-between px-1">
-                      <span>Mínimo sugerido: R$ {(currentBid + 50).toLocaleString('pt-BR')}</span>
-                      <span className="text-green-400">Seu Saldo: R$ {userBalance.toLocaleString('pt-BR')}</span>
-                    </div>
-                  </div>
 
-                  {/* Proxy Bidding Toggle Panel (Lance Automático) */}
-                  <div className="border border-white/10 bg-[#0b0e14]/60 p-3 rounded-lg space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-xs font-bold text-slate-200 flex items-center gap-1">
-                          <Zap className="w-4 h-4 text-cyan-400" /> Lance Automático (Proxy)
-                        </span>
-                        <p className="text-[9px] text-slate-500">
-                          Cobrir automaticamente lances de terceiros até seu limite.
-                        </p>
+                    {/* Numeric Bid Input */}
+                    <div className="space-y-1">
+                      <div className="relative">
+                        <span className="absolute left-3.5 top-2.5 font-bold text-sm text-slate-400">R$</span>
+                        <input
+                          type="number"
+                          min={currentBid + 1}
+                          value={bidAmount}
+                          onChange={(e) => setBidAmount(parseInt(e.target.value) || 0)}
+                          className="w-full bg-[#0b0e14] border border-white/10 hover:border-white/20 focus:border-cyan-500 rounded-xl py-2 pl-9 pr-4 font-mono text-sm text-white font-bold outline-none"
+                        />
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={isProxyActive}
-                        onChange={() => setIsProxyActive(!isProxyActive)}
-                        className="w-4 h-4 rounded text-cyan-500 focus:ring-cyan-500 accent-cyan-500 cursor-pointer"
-                      />
+                      <div className="text-[10px] text-slate-500 flex justify-between px-1">
+                        <span>Mínimo sugerido: R$ {(currentBid + 50).toLocaleString('pt-BR')}</span>
+                        <span className="text-green-400">Seu Saldo: R$ {userBalance.toLocaleString('pt-BR')}</span>
+                      </div>
                     </div>
 
-                    {isProxyActive && (
-                      <div className="pt-2 border-t border-white/10">
-                        <label className="block text-[9px] uppercase font-mono text-slate-400 font-bold mb-1">
-                          Limite máximo do lance automático
-                        </label>
-                        <div className="relative">
-                          <span className="absolute left-3 top-2 font-bold text-xs text-slate-400">R$</span>
-                          <input
-                            type="number"
-                            min={bidAmount + 10}
-                            value={proxyLimit}
-                            onChange={(e) => setProxyLimit(parseInt(e.target.value) || 0)}
-                            className="w-full bg-[#0b0e14] border border-white/10 rounded-lg py-1.5 pl-8 pr-3 font-mono text-xs text-white focus:border-cyan-500 outline-none"
-                          />
+                    {/* Proxy Bidding Toggle Panel (Lance Automático) */}
+                    <div className="border border-white/10 bg-[#0b0e14]/60 p-3 rounded-lg space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="text-xs font-bold text-slate-200 flex items-center gap-1">
+                            <Zap className="w-4 h-4 text-cyan-400" /> Lance Automático (Proxy)
+                          </span>
+                          <p className="text-[9px] text-slate-500">
+                            Cobrir automaticamente lances de terceiros até seu limite.
+                          </p>
                         </div>
+                        <input
+                          type="checkbox"
+                          checked={isProxyActive}
+                          onChange={() => setIsProxyActive(!isProxyActive)}
+                          className="w-4 h-4 rounded text-cyan-500 focus:ring-cyan-500 accent-cyan-500 cursor-pointer"
+                        />
+                      </div>
+
+                      {isProxyActive && (
+                        <div className="pt-2 border-t border-white/10">
+                          <label className="block text-[9px] uppercase font-mono text-slate-400 font-bold mb-1">
+                            Limite máximo do lance automático
+                          </label>
+                          <div className="relative">
+                            <span className="absolute left-3 top-2 font-bold text-xs text-slate-400">R$</span>
+                            <input
+                              type="number"
+                              min={bidAmount + 10}
+                              value={proxyLimit}
+                              onChange={(e) => setProxyLimit(parseInt(e.target.value) || 0)}
+                              className="w-full bg-[#0b0e14] border border-white/10 rounded-lg py-1.5 pl-8 pr-3 font-mono text-xs text-white focus:border-cyan-500 outline-none"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {errorMsg && (
+                      <div className="p-2.5 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-xs font-semibold text-center">
+                        {errorMsg}
                       </div>
                     )}
-                  </div>
 
-                  {errorMsg && (
-                    <div className="p-2.5 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-xs font-semibold text-center">
-                      {errorMsg}
-                    </div>
-                  )}
-
-                  {/* Action submit button */}
-                  <button
-                    type="submit"
-                    className="w-full bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold py-3 rounded-xl text-xs transition-all tracking-wider uppercase cursor-pointer shadow-lg shadow-cyan-500/20"
-                  >
-                    Confirmar Novo Lance
-                  </button>
-                </form>
+                    {/* Action submit button */}
+                    <button
+                      type="submit"
+                      className="w-full bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold py-3 rounded-xl text-xs transition-all tracking-wider uppercase cursor-pointer shadow-lg shadow-cyan-500/20"
+                    >
+                      Confirmar Novo Lance
+                    </button>
+                  </form>
+                )
               )}
 
               {/* Escrow processing view (When purchasing) */}
@@ -541,7 +555,7 @@ export default function AuctionDetailsModal({
               )}
 
               {/* Instant Buy button */}
-              {buyStatus === 'idle' && (
+              {isSteamConnected && buyStatus === 'idle' && (
                 <button
                   type="button"
                   onClick={handleInstantBuyClick}

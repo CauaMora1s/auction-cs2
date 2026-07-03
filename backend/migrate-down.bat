@@ -1,0 +1,3 @@
+@echo off
+echo [MIGRATE] Revertendo Ultima Migration Goose (DOWN)...
+go run cmd/migrate/main.go down

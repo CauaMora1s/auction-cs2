@@ -1,0 +1,3 @@
+@echo off
+echo [MIGRATE] Executando Migrations Goose (UP)...
+go run cmd/migrate/main.go up

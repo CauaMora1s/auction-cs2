@@ -5,21 +5,27 @@ import { platformStats } from '../data';
 interface HeaderProps {
   isSteamConnected: boolean;
   onConnectSteam: () => void;
+  onDisconnectSteam: () => void;
   userBalance: number;
   onAddBalance: (amount: number) => void;
   onWithdrawBalance: (amount: number) => void;
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  steamUsername?: string;
+  steamAvatar?: string;
 }
 
 export default function Header({
   isSteamConnected,
   onConnectSteam,
+  onDisconnectSteam,
   userBalance,
   onAddBalance,
   onWithdrawBalance,
   activeTab,
-  setActiveTab
+  setActiveTab,
+  steamUsername,
+  steamAvatar
 }: HeaderProps) {
   const [showBalanceDropdown, setShowBalanceDropdown] = useState(false);
   const [addAmount, setAddAmount] = useState('');
@@ -183,17 +189,26 @@ export default function Header({
               </div>
 
               {/* User Profile Info */}
-              <div className="flex items-center gap-2.5 bg-white/5 border border-white/10 py-1.5 pl-2.5 pr-3.5 rounded-xl">
+              <div 
+                onClick={onDisconnectSteam}
+                className="flex items-center gap-2.5 bg-white/5 border border-white/10 py-1.5 pl-2.5 pr-3.5 rounded-xl cursor-pointer hover:bg-red-500/10 hover:border-red-500/30 transition-all group"
+                title="Clique para Desconectar"
+              >
                 <img
-                  src="https://images.unsplash.com/photo-1527980965255-d3b416303d12?w=80&auto=format&fit=crop&q=80"
+                  src={steamAvatar || "https://images.unsplash.com/photo-1527980965255-d3b416303d12?w=80&auto=format&fit=crop&q=80"}
                   alt="Steam User Avatar"
-                  className="w-8 h-8 rounded-lg border border-cyan-500/30 object-cover"
+                  className="w-8 h-8 rounded-lg border border-cyan-500/30 object-cover group-hover:border-red-500/50"
                 />
                 <div className="hidden sm:block text-left">
-                  <div className="text-xs font-bold text-white">Gaules_Classic</div>
-                  <div className="text-[9px] text-green-400 font-mono flex items-center gap-1">
+                  <div className="text-xs font-bold text-white group-hover:text-red-400 transition-colors">
+                    {steamUsername || "Gaules_Classic"}
+                  </div>
+                  <div className="text-[9px] text-green-400 font-mono flex items-center gap-1 group-hover:hidden">
                     <span className="w-1 h-1 rounded-full bg-green-400 animate-ping"></span>
                     Steam Conectado
+                  </div>
+                  <div className="text-[9px] text-red-400 font-mono items-center gap-1 hidden group-hover:flex">
+                    Desconectar
                   </div>
                 </div>
               </div>

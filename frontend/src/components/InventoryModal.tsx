@@ -9,6 +9,8 @@ interface InventoryModalProps {
   onAddAuction: (newAuction: Auction) => void;
   userBalance: number;
   onDeductBalance: (amount: number) => void;
+  userInventory: SteamInventoryItem[];
+  isLoadingInventory: boolean;
 }
 
 export default function InventoryModal({
@@ -16,7 +18,9 @@ export default function InventoryModal({
   onConnectSteam,
   onAddAuction,
   userBalance,
-  onDeductBalance
+  onDeductBalance,
+  userInventory,
+  isLoadingInventory
 }: InventoryModalProps) {
   const [selectedItem, setSelectedItem] = useState<SteamInventoryItem | null>(null);
   const [startingPrice, setStartingPrice] = useState('');
@@ -166,38 +170,51 @@ export default function InventoryModal({
           {/* Inventory Grid List */}
           <div className="lg:col-span-7 space-y-3">
             <span className="text-[10px] uppercase font-mono tracking-wider text-slate-400 font-bold block">
-              Seu Inventário Steam (Simulado - {steamInventory.length} itens)
+              Seu Inventário Steam ({userInventory.length} itens)
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[460px] overflow-y-auto pr-1">
-              {steamInventory.map((skin) => (
-                <div
-                  key={skin.id}
-                  onClick={() => handleSelectSkin(skin)}
-                  className={`bg-[#0b0e14]/50 hover:bg-[#0b0e14]/80 border p-3 rounded-xl cursor-pointer transition-all flex flex-col justify-between gap-2.5 ${
-                    selectedItem?.id === skin.id
-                      ? 'border-cyan-500 bg-cyan-500/5 shadow-inner'
-                      : 'border-white/10 hover:border-white/20'
-                  }`}
-                >
-                  <div className="flex justify-between items-start text-[9px] font-mono">
-                    <span className="bg-[#0b0e14] px-1.5 py-0.5 rounded text-slate-300 font-bold border border-white/5">{skin.exterior}</span>
-                    <span className="text-slate-500 font-semibold">{skin.floatValue.toFixed(4)}</span>
-                  </div>
+            
+            {isLoadingInventory ? (
+              <div className="py-20 text-center space-y-3">
+                <RefreshCw className="w-8 h-8 text-cyan-500 mx-auto animate-spin" />
+                <p className="text-xs text-slate-400 font-medium">Buscando inventário em tempo real na Steam...</p>
+              </div>
+            ) : userInventory.length === 0 ? (
+              <div className="py-20 text-center border border-white/5 bg-[#0b0e14]/50 rounded-xl space-y-3">
+                <AlertCircle className="w-8 h-8 text-slate-500 mx-auto" />
+                <p className="text-xs text-slate-400 font-medium">Nenhuma skin comercializável encontrada no seu inventário.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[460px] overflow-y-auto pr-1">
+                {userInventory.map((skin) => (
+                  <div
+                    key={skin.id}
+                    onClick={() => handleSelectSkin(skin)}
+                    className={`bg-[#0b0e14]/50 hover:bg-[#0b0e14]/80 border p-3 rounded-xl cursor-pointer transition-all flex flex-col justify-between gap-2.5 ${
+                      selectedItem?.id === skin.id
+                        ? 'border-cyan-500 bg-cyan-500/5 shadow-inner'
+                        : 'border-white/10 hover:border-white/20'
+                    }`}
+                  >
+                    <div className="flex justify-between items-start text-[9px] font-mono">
+                      <span className="bg-[#0b0e14] px-1.5 py-0.5 rounded text-slate-300 font-bold border border-white/5">{skin.exterior}</span>
+                      <span className="text-slate-500 font-semibold">{skin.floatValue.toFixed(4)}</span>
+                    </div>
 
-                  <img
-                    src={skin.imageUrl}
-                    alt={skin.name}
-                    className="h-16 w-full object-contain drop-shadow-[0_8px_8px_rgba(0,0,0,0.5)] my-1 relative z-10"
-                    referrerPolicy="no-referrer"
-                  />
+                    <img
+                      src={skin.imageUrl}
+                      alt={skin.name}
+                      className="h-16 w-full object-contain drop-shadow-[0_8px_8px_rgba(0,0,0,0.5)] my-1 relative z-10"
+                      referrerPolicy="no-referrer"
+                    />
 
-                  <div className="text-left space-y-1">
-                    <div className="text-[10px] font-bold text-slate-200 truncate">{skin.name}</div>
-                    <div className="text-[9px] font-mono text-slate-400">R$ {skin.suggestedPrice.toLocaleString('pt-BR')}</div>
+                    <div className="text-left space-y-1">
+                      <div className="text-[10px] font-bold text-slate-200 truncate">{skin.name}</div>
+                      <div className="text-[9px] font-mono text-slate-400">R$ {skin.suggestedPrice.toLocaleString('pt-BR')}</div>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Listing Creation Form */}

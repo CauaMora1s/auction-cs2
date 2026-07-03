@@ -7,16 +7,179 @@ import InventoryModal from './components/InventoryModal';
 import SecurityFlow from './components/SecurityFlow';
 import MonetizationAndViral from './components/MonetizationAndViral';
 import { initialAuctions, mockAvatars } from './data';
-import { Auction, Bid } from './types';
-import { Flame, Star, ShieldCheck, Heart, TrendingUp, Sparkles, Bell, DollarSign, Zap, CheckCircle, PartyPopper, Rocket, Plug, Wallet } from 'lucide-react';
+import { Auction, Bid, SteamInventoryItem } from './types';
+import { Flame, Star, ShieldCheck, Heart, TrendingUp, Sparkles, Bell, DollarSign, Zap, CheckCircle, PartyPopper, Rocket, Plug, Wallet, RefreshCw } from 'lucide-react';
 
 export default function App() {
-  const [isSteamConnected, setIsSteamConnected] = useState(true);
+  const [isSteamConnected, setIsSteamConnected] = useState(!!localStorage.getItem('steam_token'));
   const [userBalance, setUserBalance] = useState(4250);
   const [activeTab, setActiveTab] = useState('auctions');
-  const [auctions, setAuctions] = useState<Auction[]>(initialAuctions);
+  const [auctions, setAuctions] = useState<Auction[]>([]);
   const [selectedAuction, setSelectedAuction] = useState<Auction | null>(null);
   const [watchlist, setWatchlist] = useState<Set<string>>(new Set(['auc-1', 'auc-3']));
+  const [isLoading, setIsLoading] = useState(true);
+
+  const fetchAuctions = async () => {
+    try {
+      const response = await fetch('http://localhost:8080/api/auctions');
+      if (response.ok) {
+        const data = await response.json();
+        setAuctions(data);
+        
+        // Atualiza o leilão selecionado na modal se estiver aberto
+        setSelectedAuction((prev) => {
+          if (!prev) return null;
+          const updated = data.find((a: Auction) => a.id === prev.id);
+          return updated || null;
+        });
+      }
+    } catch (error) {
+      console.error("Erro ao carregar leilões do backend:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const [steamUser, setSteamUser] = useState<{ username: string; avatar: string } | null>(() => {
+    const cachedName = localStorage.getItem('steam_username');
+    const cachedAvatar = localStorage.getItem('steam_avatar');
+    return cachedName && cachedAvatar ? { username: cachedName, avatar: cachedAvatar } : null;
+  });
+  const [userInventory, setUserInventory] = useState<SteamInventoryItem[]>([]);
+  const [isLoadingInventory, setIsLoadingInventory] = useState(false);
+
+  const fetchUserProfile = async () => {
+    try {
+      const response = await fetch('http://localhost:8080/api/user/profile', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('steam_token') || ''}`
+        }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setUserBalance(data.balance);
+        setSteamUser({ username: data.username, avatar: data.avatar });
+        localStorage.setItem('steam_username', data.username);
+        localStorage.setItem('steam_avatar', data.avatar);
+      } else if (response.status === 401) {
+        handleDisconnectSteam();
+      }
+    } catch (error) {
+      console.error("Erro ao carregar perfil do usuário:", error);
+    }
+  };
+
+  const fetchUserInventory = async () => {
+    setIsLoadingInventory(true);
+    try {
+      const response = await fetch('http://localhost:8080/api/user/inventory', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('steam_token') || ''}`
+        }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setUserInventory(data);
+      }
+    } catch (error) {
+      console.error("Erro ao carregar inventário da Steam:", error);
+    } finally {
+      setIsLoadingInventory(false);
+    }
+  };
+
+  const handleDisconnectSteam = () => {
+    localStorage.removeItem('steam_token');
+    localStorage.removeItem('steam_username');
+    localStorage.removeItem('steam_avatar');
+    setIsSteamConnected(false);
+    setSteamUser(null);
+    setUserInventory([]);
+    showToast(<span className="flex items-center gap-1.5"><Plug className="w-3.5 h-3.5 text-red-500 shrink-0" /> Conta Steam desconectada.</span>);
+    fetchAuctions();
+  };
+
+  const handleAddBalance = async (amount: number) => {
+    try {
+      const response = await fetch('http://localhost:8080/api/user/balance', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('steam_token') || ''}`
+        },
+        body: JSON.stringify({ amount, action: 'deposit' })
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setUserBalance(data.balance);
+        showToast(<span className="flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5 text-green-500 shrink-0" /> R$ {amount.toLocaleString('pt-BR')} adicionados à sua carteira!</span>);
+      }
+    } catch (error) {
+      console.error("Erro ao adicionar saldo:", error);
+    }
+  };
+
+  const handleWithdrawBalance = async (amount: number) => {
+    try {
+      const response = await fetch('http://localhost:8080/api/user/balance', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('steam_token') || ''}`
+        },
+        body: JSON.stringify({ amount, action: 'withdraw' })
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setUserBalance(data.balance);
+        showToast(<span className="flex items-center gap-1.5"><DollarSign className="w-3.5 h-3.5 text-green-400 shrink-0" /> Saque de R$ {amount.toLocaleString('pt-BR')} enviado para processamento PIX!</span>);
+      } else {
+        const err = await response.json();
+        showToast(<span className="text-red-400">Erro ao sacar: {err.error}</span>);
+      }
+    } catch (error) {
+      console.error("Erro ao sacar saldo:", error);
+    }
+  };
+
+  useEffect(() => {
+    // Verificar se há token e perfil vindo do callback de autenticação da Steam
+    const urlParams = new URLSearchParams(window.location.search);
+    const token = urlParams.get('token');
+    const username = urlParams.get('username');
+    const avatar = urlParams.get('avatar');
+    const balance = urlParams.get('balance');
+
+    if (token) {
+      localStorage.setItem('steam_token', token);
+      setIsSteamConnected(true);
+      if (username) localStorage.setItem('steam_username', username);
+      if (avatar) localStorage.setItem('steam_avatar', avatar);
+      if (username && avatar) {
+        setSteamUser({ username, avatar });
+      }
+      if (balance) {
+        setUserBalance(parseFloat(balance));
+      }
+      
+      showToast(<span className="flex items-center gap-1.5"><Plug className="w-3.5 h-3.5 text-green-500 shrink-0" /> Olá, {username || 'Usuário'}! Conectado via Steam com sucesso.</span>);
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+    
+    fetchAuctions();
+
+    if (localStorage.getItem('steam_token') || token) {
+      fetchUserProfile();
+      fetchUserInventory();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'sell' && isSteamConnected) {
+      fetchUserInventory();
+    }
+  }, [activeTab, isSteamConnected]);
+
   const [filters, setFilters] = useState({
     search: '',
     category: 'all',
@@ -36,161 +199,66 @@ export default function App() {
     }, 5000);
   };
 
-  // Simulate live bidding activity in background
-  useEffect(() => {
-    const liveBidInterval = setInterval(() => {
-      // Pick a random auction to update
-      const activeAuctions = auctions.filter((a) => a.status === 'active');
-      if (activeAuctions.length === 0) return;
+  // O simulador de lances em background foi removido para utilizar lances reais da API do backend.
 
-      const randomIdx = Math.floor(Math.random() * activeAuctions.length);
-      const targetAuction = activeAuctions[randomIdx];
-
-      // Add R$ 100 to R$ 500 bid increment
-      const increment = Math.floor(Math.random() * 4 + 1) * 100;
-      const bidderAmount = targetAuction.currentBid + increment;
-
-      // Random bidder name
-      const mockBidders = ['Imperial_Tr', 'MajorBids', 'ChinaWhale', 'RichBoi_CS', 'Fallen_Junior', 'GabeFollower_Fan'];
-      const mockAvatarsList = Object.values(mockAvatars);
-      const bidderName = mockBidders[Math.floor(Math.random() * mockBidders.length)];
-      const bidderAvatar = mockAvatarsList[Math.floor(Math.random() * mockAvatarsList.length)];
-
-      const newBid: Bid = {
-        id: `bid-bkg-${Date.now()}`,
-        bidderName,
-        bidderAvatar,
-        amount: bidderAmount,
-        timestamp: new Date().toISOString()
-      };
-
-      setAuctions((prevAuctions) =>
-        prevAuctions.map((a) => {
-          if (a.id === targetAuction.id) {
-            // Check if user is watching or active on this modal to alert
-            if (selectedAuction?.id === a.id) {
-              // Update selected auction as well to reflect live updates instantly!
-              setSelectedAuction((prev) => {
-                if (!prev) return null;
-                return {
-                  ...prev,
-                  currentBid: bidderAmount,
-                  bids: [...prev.bids, newBid]
-                };
-              });
-            }
-
-            showToast(<span className="flex items-center gap-1.5"><Flame className="w-3.5 h-3.5 text-orange-500 shrink-0" /> Novo lance de R$ {bidderAmount.toLocaleString('pt-BR')} por {bidderName} na skin {a.item.name}!</span>);
-
-            return {
-              ...a,
-              currentBid: bidderAmount,
-              bids: [...a.bids, newBid]
-            };
-          }
-          return a;
+  // Handle manual bidding from user calling API
+  const handlePlaceBid = async (auctionId: string, amount: number, isProxy: boolean) => {
+    try {
+      const response = await fetch(`http://localhost:8080/api/auctions/${auctionId}/bids`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('steam_token') || ''}`
+        },
+        body: JSON.stringify({
+          bidderName: 'Gaules_Classic',
+          bidderAvatar: 'https://images.unsplash.com/photo-1527980965255-d3b416303d12?w=100&auto=format&fit=crop&q=80',
+          amount,
+          isProxy
         })
-      );
-    }, 20000); // Trigger every 20 seconds
+      });
 
-    return () => clearInterval(liveBidInterval);
-  }, [auctions, selectedAuction]);
+      if (!response.ok) {
+        const errData = await response.json();
+        showToast(<span className="text-red-400">Erro: {errData.error}</span>);
+        return;
+      }
 
-  // Handle manual bidding from user
-  const handlePlaceBid = (auctionId: string, amount: number, isProxy: boolean, proxyMax?: number) => {
-    const newBid: Bid = {
-      id: `bid-user-${Date.now()}`,
-      bidderName: 'Gaules_Classic',
-      bidderAvatar: 'https://images.unsplash.com/photo-1527980965255-d3b416303d12?w=100&auto=format&fit=crop&q=80',
-      amount,
-      timestamp: new Date().toISOString(),
-      isProxy
-    };
-
-    setAuctions((prev) =>
-      prev.map((a) => {
-        if (a.id === auctionId) {
-          let updatedBids = [...a.bids, newBid];
-          let updatedCurrentBid = amount;
-
-          // If proxy is active, we can simulate an automatic counter-bid by another system user shortly
-          if (isProxy && proxyMax && proxyMax > amount) {
-            setTimeout(() => {
-              const counterAmount = amount + 100;
-              if (counterAmount <= proxyMax) {
-                // Auto proxy outbids counter
-                const autoProxyCounter: Bid = {
-                  id: `bid-proxy-auto-${Date.now()}`,
-                  bidderName: 'Gaules_Classic',
-                  bidderAvatar: 'https://images.unsplash.com/photo-1527980965255-d3b416303d12?w=100&auto=format&fit=crop&q=80',
-                  amount: counterAmount,
-                  timestamp: new Date().toISOString(),
-                  isProxy: true
-                };
-
-                setAuctions((currAuctions) =>
-                  currAuctions.map((currA) => {
-                    if (currA.id === auctionId) {
-                      const finalBids = [...currA.bids, autoProxyCounter];
-                      if (selectedAuction?.id === currA.id) {
-                        setSelectedAuction((p) => p ? { ...p, currentBid: counterAmount, bids: finalBids } : null);
-                      }
-                      showToast(<span className="flex items-center gap-1.5"><Zap className="w-3.5 h-3.5 text-yellow-500 shrink-0" /> Seu Lance Automático cobriu e subiu para R$ {counterAmount.toLocaleString('pt-BR')}!</span>);
-                      return {
-                        ...currA,
-                        currentBid: counterAmount,
-                        bids: finalBids
-                      };
-                    }
-                    return currA;
-                  })
-                );
-              }
-            }, 1500);
-          }
-
-          const updated = {
-            ...a,
-            currentBid: updatedCurrentBid,
-            bids: updatedBids
-          };
-
-          if (selectedAuction?.id === a.id) {
-            setSelectedAuction(updated);
-          }
-
-          showToast(<span className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-green-500 shrink-0" /> Seu lance de R$ {amount.toLocaleString('pt-BR')} foi enviado e validado!</span>);
-          return updated;
-        }
-        return a;
-      })
-    );
+      showToast(<span className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-green-500 shrink-0" /> Seu lance de R$ {amount.toLocaleString('pt-BR')} foi enviado e validado!</span>);
+      await fetchAuctions();
+    } catch (error) {
+      console.error("Erro ao enviar lance:", error);
+      showToast(<span className="text-red-400">Falha ao se conectar com o servidor.</span>);
+    }
   };
 
-  // Handle instant buy purchase
-  const handleInstantBuy = (auctionId: string) => {
+  // Handle instant buy purchase calling API
+  const handleInstantBuy = async (auctionId: string) => {
     const target = auctions.find((a) => a.id === auctionId);
     if (!target) return;
 
-    // Deduct user balance
-    setUserBalance((prev) => Math.max(0, prev - target.buyNowPrice));
-
-    // Update auction status
-    setAuctions((prev) =>
-      prev.map((a) => {
-        if (a.id === auctionId) {
-          return {
-            ...a,
-            status: 'completed' as const
-          };
+    try {
+      const response = await fetch(`http://localhost:8080/api/auctions/${auctionId}/buyout`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('steam_token') || ''}`
         }
-        return a;
-      })
-    );
+      });
 
-    // Close modal details
-    setSelectedAuction(null);
-    showToast(<span className="flex items-center gap-1.5"><PartyPopper className="w-3.5 h-3.5 text-purple-500 shrink-0" /> Parabéns! Você comprou imediatamente a skin {target.item.name}!</span>);
+      if (!response.ok) {
+        showToast(<span className="text-red-400">Falha ao comprar item.</span>);
+        return;
+      }
+
+      setUserBalance((prev) => Math.max(0, prev - target.buyNowPrice));
+      showToast(<span className="flex items-center gap-1.5"><PartyPopper className="w-3.5 h-3.5 text-purple-500 shrink-0" /> Parabéns! Você comprou imediatamente a skin {target.item.name}!</span>);
+      
+      await fetchAuctions();
+      setSelectedAuction(null);
+    } catch (error) {
+      console.error("Erro ao realizar compra imediata:", error);
+      showToast(<span className="text-red-400">Erro ao realizar compra imediata.</span>);
+    }
   };
 
   // Toggle watchlist favorites
@@ -209,11 +277,51 @@ export default function App() {
     });
   };
 
-  // Append newly created auction from selling tab
-  const handleAddAuction = (newAuction: Auction) => {
-    setAuctions((prev) => [newAuction, ...prev]);
-    setActiveTab('auctions');
-    showToast(<span className="flex items-center gap-1.5"><Rocket className="w-3.5 h-3.5 text-blue-500 shrink-0" /> Skin depositada em Bot e anunciada no leilão com sucesso!</span>);
+  // Append newly created auction from selling tab calling API
+  const handleAddAuction = async (newAuction: Auction) => {
+    try {
+      const durationMs = new Date(newAuction.endTime).getTime() - Date.now();
+      const durationMinutes = Math.max(5, Math.round(durationMs / 60 / 1000));
+
+      const payload = {
+        itemName: newAuction.item.name,
+        itemType: newAuction.item.type,
+        itemRarity: newAuction.item.rarity,
+        itemExterior: newAuction.item.exterior,
+        itemFloatValue: newAuction.item.floatValue,
+        itemImageUrl: newAuction.item.imageUrl,
+        itemPaintSeed: newAuction.item.paintSeed,
+        itemPaintIndex: newAuction.item.paintIndex,
+        startingPrice: newAuction.startingPrice,
+        buyNowPrice: newAuction.buyNowPrice,
+        durationMinutes: durationMinutes,
+        isFlash: newAuction.isFlash,
+        flashDurationMinutes: newAuction.flashDurationMinutes,
+        isHighlighted: newAuction.isHighlighted,
+        stickers: newAuction.item.stickers || []
+      };
+
+      const response = await fetch('http://localhost:8080/api/auctions', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('steam_token') || ''}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        showToast(<span className="text-red-400">Erro ao criar leilão no servidor.</span>);
+        return;
+      }
+
+      showToast(<span className="flex items-center gap-1.5"><Rocket className="w-3.5 h-3.5 text-blue-500 shrink-0" /> Skin depositada e anunciada no leilão com sucesso!</span>);
+      await fetchAuctions();
+      setActiveTab('auctions');
+    } catch (error) {
+      console.error("Erro ao criar leilão:", error);
+      showToast(<span className="text-red-400">Erro de rede ao criar leilão.</span>);
+    }
   };
 
   // Filtered auctions
@@ -277,23 +385,20 @@ export default function App() {
         <Header
           isSteamConnected={isSteamConnected}
           onConnectSteam={() => {
-            setIsSteamConnected(true);
-            showToast(<span className="flex items-center gap-1.5"><Plug className="w-3.5 h-3.5 text-slate-400 shrink-0" /> Conta Steam conectada e inventário lido automaticamente!</span>);
+            // Redireciona o usuário para o fluxo de autenticação da Steam no backend
+            window.location.href = 'http://localhost:8080/api/auth/steam';
           }}
+          onDisconnectSteam={handleDisconnectSteam}
           userBalance={userBalance}
-          onAddBalance={(amount) => {
-            setUserBalance((prev) => prev + amount);
-            showToast(<span className="flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5 text-green-500 shrink-0" /> R$ {amount.toLocaleString('pt-BR')} adicionados à sua carteira simulada!</span>);
-          }}
-          onWithdrawBalance={(amount) => {
-            setUserBalance((prev) => Math.max(0, prev - amount));
-            showToast(<span className="flex items-center gap-1.5"><DollarSign className="w-3.5 h-3.5 text-green-400 shrink-0" /> Saque de R$ {amount.toLocaleString('pt-BR')} enviado para processamento PIX!</span>);
-          }}
+          onAddBalance={handleAddBalance}
+          onWithdrawBalance={handleWithdrawBalance}
           activeTab={activeTab}
           setActiveTab={(tab) => {
             setActiveTab(tab);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+          steamUsername={steamUser?.username}
+          steamAvatar={steamUser?.avatar}
         />
 
         {/* Main Content Area */}
@@ -395,14 +500,31 @@ export default function App() {
               <InventoryModal
                 isSteamConnected={isSteamConnected}
                 onConnectSteam={() => {
-                  setIsSteamConnected(true);
-                  showToast(<span className="flex items-center gap-1.5"><Plug className="w-3.5 h-3.5 text-slate-400 shrink-0" /> Conectado à Steam e inventário lido automaticamente!</span>);
+                  // Redireciona o usuário para o fluxo de autenticação da Steam no backend
+                  window.location.href = 'http://localhost:8080/api/auth/steam';
                 }}
                 onAddAuction={handleAddAuction}
                 userBalance={userBalance}
-                onDeductBalance={(amount) => {
-                  setUserBalance((prev) => Math.max(0, prev - amount));
+                onDeductBalance={async (amount) => {
+                  try {
+                    const response = await fetch('http://localhost:8080/api/user/balance', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${localStorage.getItem('steam_token') || ''}`
+                      },
+                      body: JSON.stringify({ amount, action: 'withdraw' })
+                    });
+                    if (response.ok) {
+                      const data = await response.json();
+                      setUserBalance(data.balance);
+                    }
+                  } catch (e) {
+                    console.error("Erro ao debitar saldo para destaque:", e);
+                  }
                 }}
+                userInventory={userInventory}
+                isLoadingInventory={isLoadingInventory}
               />
             </div>
           )}
@@ -448,6 +570,7 @@ export default function App() {
           userBalance={userBalance}
           onPlaceBid={handlePlaceBid}
           onInstantBuy={handleInstantBuy}
+          isSteamConnected={isSteamConnected}
         />
       )}
 
